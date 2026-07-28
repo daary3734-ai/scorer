@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1A1A2E">
+<meta name="description" content="2-6人移动端计分应用">
+<link rel="manifest" href="./manifest.json">
+<title>计分器</title>
+<style>
+/* ========== Reset & Base ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100dvh; width: 100%; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #1A1A2E; color: #fff;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none; user-select: none;
+}
+
+/* ========== Page Containers ========== */
+.page {
+  display: none; position: fixed; inset: 0;
+  flex-direction: column; align-items: center;
+  overflow-y: auto; overflow-x: hidden;
+}
+.page.active { display: flex; }
+
+/* ========== Setup Page ========== */
+#setup-page {
+  justify-content: center; gap: 28px; padding: 24px 20px;
+}
+#setup-page .title {
+  font-size: clamp(28px, 7vw, 40px); font-weight: 700;
+  letter-spacing: 2px;
+}
+#setup-page .subtitle {
+  font-size: 16px; color: #aaa; margin-top: -16px;
+}
+.count-selector {
+  display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+}
+.count-btn {
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.25);
+  background: transparent; color: #fff;
+  font-size: 22px; font-weight: 700; cursor: pointer;
+  transition: all 0.2s; display: flex; align-items: center; justify-content: center;
+}
+.count-btn:active { transform: scale(0.93); }
+.count-btn.selected {
+  background: #D64045; border-color: #D64045;
+  box-shadow: 0 0 20px rgba(214,64,69,0.5);
+}
+.name-inputs {
+  display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px;
+}
+.name-inputs label {
+  font-size: 14px; color: #ccc;
+}
+.name-row {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(255,255,255,0.08); border-radius: 10px; padding: 4px 14px;
+}
+.name-row .color-dot {
+  width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+}
+.name-row input {
+  flex: 1; background: transparent; border: none; color: #fff;
+  font-size: 17px; padding: 12px 0; outline: none;
+  min-width: 0;
+}
+.name-row input::placeholder { color: rgba(255,255,255,0.3); }
+.btn-confirm {
+  width: 100%; max-width: 340px; height: 52px; border-radius: 14px;
+  background: #D64045; color: #fff; border: none;
+  font-size: 18px; font-weight: 700; cursor: pointer;
+  letter-spacing: 2px; transition: all 0.2s;
+  box-shadow: 0 4px 16px rgba(214,64,69,0.4);
+}
+.btn-confirm:active { transform: scale(0.97); opacity: 0.85; }
+
+/* ========== Scoring Page ========== */
+#scoring-page { background: #1A1A2E; }
+.top-bar {
+  width: 100%; height: 48px; background: #16213E;
+  display: flex; align-items: center; padding: 0 8px;
+  flex-shrink: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  min-height: calc(48px + env(safe-area-inset-top, 0px));
+}
+.btn-back {
+  width: 44px; height: 44px; background: transparent; border: none;
+  color: #fff; font-size: 24px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+}
+.btn-back:active { background: rgba(255,255,255,0.1); }
+.btn-reset {
+  width: 44px; height: 44px; background: transparent; border: none;
+  color: #ff6b6b; font-size: 20px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+}
+.btn-reset:active { background: rgba(255,255,255,0.1); }
+.top-bar .bar-title {
+  flex: 1; text-align: center; font-size: 17px; font-weight: 600;
+}
+#player-grid {
+  display: grid; flex: 1; width: 100%;
+  gap: 3px; padding: 3px;
+  /* height will be set by JS for iOS fix */
+}
+
+/* ---- Grid layouts per count ---- */
+#player-grid[data-count="2"] {
+  grid-template-columns: 1fr; grid-template-rows: 1fr 1fr;
+}
+#player-grid[data-count="3"] {
+  grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+}
+#player-grid[data-count="3"] .player-card:nth-child(1) { grid-column: 1 / span 2; }
+#player-grid[data-count="4"] {
+  grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+}
+#player-grid[data-count="5"] {
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr;
+}
+#player-grid[data-count="5"] .player-card:nth-child(4) { grid-column: 1; grid-row: 2; }
+#player-grid[data-count="5"] .player-card:nth-child(5) { grid-column: 2; grid-row: 2; }
+#player-grid[data-count="6"] {
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr;
+}
+
+/* ---- Player Card ---- */
+.player-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 14px; position: relative; overflow: hidden;
+  transition: filter 0.15s; cursor: default;
+  min-height: 0;
+}
+.player-card:active { filter: brightness(0.9); }
+.player-name {
+  font-size: clamp(14px, 2.5vw, 18px); font-weight: 600;
+  opacity: 0.9; margin-bottom: 4px;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  padding: 0 8px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.player-score {
+  font-size: clamp(36px, 10vw, 72px); font-weight: 800;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.25); cursor: pointer;
+  line-height: 1.1; padding: 4px 12px; border-radius: 10px;
+  transition: background 0.15s; text-align: center;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.player-score:active { background: rgba(255,255,255,0.15); }
+.btn-add {
+  position: absolute; bottom: 12px; right: 12px;
+  width: 48px; height: 48px; border-radius: 50%;
+  background: rgba(255,255,255,0.2); color: #fff; border: none;
+  font-size: 28px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.btn-add:active { background: rgba(255,255,255,0.4); transform: scale(0.9); }
+
+/* ---- Responsive: small phones ---- */
+@media (max-width: 360px) and (orientation: portrait) {
+  #player-grid[data-count="5"],
+  #player-grid[data-count="6"] {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+  }
+  #player-grid[data-count="5"] .player-card:nth-child(4) { grid-column: 1; grid-row: 3; }
+  #player-grid[data-count="5"] .player-card:nth-child(5) { grid-column: 2; grid-row: 3; }
+  #player-grid[data-count="5"] .player-card:nth-child(3) { grid-column: auto; grid-row: auto; }
+  .btn-add { width: 40px; height: 40px; font-size: 24px; bottom: 8px; right: 8px; }
+  .player-score { font-size: clamp(28px, 9vw, 48px); }
+}
+
+/* ========== Modal ========== */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; z-index: 1000;
+  background: rgba(0,0,0,0.65); align-items: center; justify-content: center;
+  padding: 24px;
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+.modal-overlay.active { display: flex; }
+.modal-card {
+  background: #1E2A3A; border-radius: 20px; padding: 28px 24px 20px;
+  width: 100%; max-width: 340px; color: #fff;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  animation: modalIn 0.2s ease-out;
+}
+@keyframes modalIn {
+  from { transform: translateY(30px) scale(0.95); opacity: 0; }
+  to   { transform: translateY(0)    scale(1);    opacity: 1; }
+}
+.modal-title {
+  font-size: 18px; font-weight: 700; text-align: center; margin-bottom: 20px;
+}
+.modal-player-tag {
+  display: inline-block; padding: 3px 12px; border-radius: 20px;
+  font-size: 14px; margin-bottom: 4px;
+}
+.modal-input {
+  width: 100%; height: 52px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.06); color: #fff;
+  font-size: 28px; font-weight: 700; text-align: center; outline: none;
+  padding: 0 16px; margin-bottom: 6px;
+  transition: border-color 0.2s;
+}
+.modal-input:focus { border-color: #D64045; }
+.modal-input.error { border-color: #FF4444; animation: shake 0.4s; }
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  25%     { transform: translateX(-8px); }
+  50%     { transform: translateX(8px); }
+  75%     { transform: translateX(-4px); }
+}
+.modal-error-msg {
+  font-size: 13px; color: #FF4444; min-height: 18px; text-align: center; margin-bottom: 6px;
+}
+.modal-btns {
+  display: flex; gap: 12px; margin-top: 8px;
+}
+.modal-btns button {
+  flex: 1; height: 44px; border-radius: 12px; border: none;
+  font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+}
+.modal-btns button:active { transform: scale(0.96); }
+.btn-cancel { background: rgba(255,255,255,0.12); color: #fff; }
+.btn-submit { background: #D64045; color: #fff; }
+
+/* ========== Back Confirm Overlay ========== */
+#back-overlay {
+  display: none; position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0,0,0,0.8); align-items: center; justify-content: center;
+  padding: 24px;
+}
+#back-overlay.active { display: flex; }
+.back-dialog {
+  background: #1E2A3A; border-radius: 20px; padding: 28px 24px 20px;
+  width: 100%; max-width: 320px; color: #fff; text-align: center;
+}
+.back-dialog p { font-size: 17px; margin-bottom: 20px; line-height: 1.5; }
+.back-dialog .modal-btns { margin-top: 0; }
+</style>
+</head>
+<body>
+
+<!-- ==================== Setup Page ==================== -->
+<div id="setup-page" class="page active">
+  <div class="title">🎮 计分器</div>
+  <div class="subtitle">选择参与人数</div>
+  <div class="count-selector" id="count-selector">
+    <button class="count-btn selected" data-count="2">2</button>
+    <button class="count-btn" data-count="3">3</button>
+    <button class="count-btn" data-count="4">4</button>
+    <button class="count-btn" data-count="5">5</button>
+    <button class="count-btn" data-count="6">6</button>
+  </div>
+  <div class="name-inputs" id="name-inputs"></div>
+  <button class="btn-confirm" id="btn-confirm">开 始</button>
+</div>
+
+<!-- ==================== Scoring Page ==================== -->
+<div id="scoring-page" class="page">
+  <div class="top-bar">
+    <button class="btn-back" id="btn-back" aria-label="返回">←</button>
+    <span class="bar-title">计分板</span>
+    <button class="btn-reset" id="btn-reset" aria-label="重置">↺</button>
+  </div>
+  <div id="player-grid"></div>
+</div>
+
+<!-- ==================== Score Modal ==================== -->
+<div class="modal-overlay" id="score-modal">
+  <div class="modal-card">
+    <div class="modal-title" id="modal-title">设置分数</div>
+    <input type="number" inputmode="decimal" class="modal-input" id="modal-input" placeholder="0" autocomplete="off">
+    <div class="modal-error-msg" id="modal-error"></div>
+    <div class="modal-btns">
+      <button class="btn-cancel" id="btn-modal-cancel">取消</button>
+      <button class="btn-submit" id="btn-modal-submit">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Back Confirm Overlay ==================== -->
+<div id="back-overlay">
+  <div class="back-dialog">
+    <p>确定返回设置页面吗？<br>返回后可以开始新一局，当前分数将清零。</p>
+    <div class="modal-btns">
+      <button class="btn-cancel" id="btn-back-cancel">取消</button>
+      <button class="btn-submit" id="btn-back-confirm">确定返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Scripts ==================== -->
+<script>
+(function() {
+'use strict';
+
+/* ========== Player Colors ========== */
+var COLORS = ['#D64045', '#0E9594', '#3A6EA5', '#E08E0B', '#7B4B8A', '#3A7D44'];
+
+/* ========== State ========== */
+var state = {
+  players: [],       // [{id, name, score, color}]
+  modalMode: 'set',  // 'set' | 'add'
+  modalPlayerIdx: -1
+};
+
+/* ========== DOM refs ========== */
+var $setupPage   = document.getElementById('setup-page');
+var $scoringPage = document.getElementById('scoring-page');
+var $countSelector = document.getElementById('count-selector');
+var $nameInputs  = document.getElementById('name-inputs');
+var $btnConfirm  = document.getElementById('btn-confirm');
+var $playerGrid  = document.getElementById('player-grid');
+var $btnBack     = document.getElementById('btn-back');
+var $btnReset    = document.getElementById('btn-reset');
+var $scoreModal  = document.getElementById('score-modal');
+var $modalTitle  = document.getElementById('modal-title');
+var $modalInput  = document.getElementById('modal-input');
+var $modalError  = document.getElementById('modal-error');
+var $backOverlay = document.getElementById('back-overlay');
+
+/* ========== Utility ========== */
+function persistState() {
+  try {
+    localStorage.setItem('scoringApp_players', JSON.stringify(state.players));
+  } catch(e) {}
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem('scoringApp_players');
+    if (raw) {
+      state.players = JSON.parse(raw);
+      return true;
+    }
+  } catch(e) {}
+  return false;
+}
+function clearState() {
+  try { localStorage.removeItem('scoringApp_players'); } catch(e) {}
+}
+
+/* ========== iOS viewport fix ========== */
+function setGridHeight() {
+  var topBar = document.querySelector('.top-bar');
+  var barH = topBar ? topBar.getBoundingClientRect().height : 48;
+  $playerGrid.style.height = (window.innerHeight - barH - 3) + 'px';
+}
+
+/* ========== Setup Page Logic ========== */
+var selectedCount = 2;
+
+function renderNameInputs(count) {
+  var html = '';
+  for (var i = 0; i < count; i++) {
+    html += '<div class="name-row">' +
+      '<span class="color-dot" style="background:' + COLORS[i] + '"></span>' +
+      '<input type="text" placeholder="玩家' + (i+1) + '" data-idx="' + i + '" maxlength="12" autocomplete="off">' +
+      '</div>';
+  }
+  $nameInputs.innerHTML = html;
+}
+
+$countSelector.addEventListener('click', function(e) {
+  var btn = e.target.closest('.count-btn');
+  if (!btn) return;
+  var n = parseInt(btn.dataset.count);
+  selectedCount = n;
+  // Update active
+  [].forEach.call($countSelector.querySelectorAll('.count-btn'), function(b) {
+    b.classList.toggle('selected', b === btn);
+  });
+  renderNameInputs(n);
+});
+
+$btnConfirm.addEventListener('click', function() {
+  var inputs = $nameInputs.querySelectorAll('input');
+  state.players = [];
+  for (var i = 0; i < inputs.length; i++) {
+    var name = inputs[i].value.trim() || ('玩家' + (i + 1));
+    state.players.push({ id: i, name: name, score: 0, color: COLORS[i] });
+  }
+  persistState();
+  switchScreen('scoring');
+});
+
+/* ========== Scoring Page Logic ========== */
+function renderPlayerGrid() {
+  // Remove old cards
+  $playerGrid.innerHTML = '';
+
+  for (var i = 0; i < state.players.length; i++) {
+    var p = state.players[i];
+    var card = document.createElement('div');
+    card.className = 'player-card';
+    card.style.background = p.color;
+
+    var nameEl = document.createElement('span');
+    nameEl.className = 'player-name';
+    nameEl.textContent = p.name;
+    card.appendChild(nameEl);
+
+    var scoreEl = document.createElement('span');
+    scoreEl.className = 'player-score';
+    scoreEl.textContent = String(p.score);
+    scoreEl.addEventListener('click', (function(idx) {
+      return function() { openModal('set', idx); };
+    })(i));
+    card.appendChild(scoreEl);
+
+    var addBtn = document.createElement('button');
+    addBtn.className = 'btn-add';
+    addBtn.textContent = '+';
+    addBtn.addEventListener('click', (function(idx) {
+      return function(e) { e.stopPropagation(); openModal('add', idx); };
+    })(i));
+    card.appendChild(addBtn);
+
+    $playerGrid.appendChild(card);
+  }
+
+  $playerGrid.setAttribute('data-count', String(state.players.length));
+}
+
+function updateScoreDisplay(idx) {
+  var cards = $playerGrid.querySelectorAll('.player-card');
+  if (idx < cards.length) {
+    cards[idx].querySelector('.player-score').textContent = String(state.players[idx].score);
+  }
+}
+
+/* ========== Modal Logic ========== */
+function openModal(mode, playerIdx) {
+  state.modalMode = mode;
+  state.modalPlayerIdx = playerIdx;
+  var p = state.players[playerIdx];
+
+  if (mode === 'set') {
+    $modalTitle.textContent = '设置 ' + p.name + ' 分数';
+  } else {
+    $modalTitle.textContent = p.name + ' 增减分数';
+  }
+
+  $modalInput.value = '';
+  $modalError.textContent = '';
+  $modalInput.classList.remove('error');
+  $scoreModal.classList.add('active');
+
+  // Focus with small delay for mobile keyboard
+  setTimeout(function() { $modalInput.focus(); }, 150);
+}
+
+function closeModal() {
+  $scoreModal.classList.remove('active');
+  $modalInput.value = '';
+  state.modalPlayerIdx = -1;
+}
+
+function submitModal() {
+  var raw = $modalInput.value.trim();
+  if (raw === '' || raw === '-') {
+    $modalError.textContent = '请输入有效数字';
+    $modalInput.classList.add('error');
+    setTimeout(function() { $modalInput.classList.remove('error'); }, 400);
+    return;
+  }
+  var val = Number(raw);
+  if (isNaN(val)) {
+    $modalError.textContent = '请输入有效数字';
+    $modalInput.classList.add('error');
+    setTimeout(function() { $modalInput.classList.remove('error'); }, 400);
+    return;
+  }
+
+  var p = state.players[state.modalPlayerIdx];
+  if (state.modalMode === 'set') {
+    p.score = val;
+  } else {
+    p.score += val;
+  }
+
+  updateScoreDisplay(state.modalPlayerIdx);
+  persistState();
+  closeModal();
+}
+
+// Modal events
+$scoreModal.addEventListener('click', function(e) {
+  if (e.target === $scoreModal) closeModal();
+});
+
+document.getElementById('btn-modal-cancel').addEventListener('click', closeModal);
+document.getElementById('btn-modal-submit').addEventListener('click', submitModal);
+
+$modalInput.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') submitModal();
+  if (e.key === 'Escape') closeModal();
+});
+
+/* ========== Back Navigation ========== */
+function showBackConfirm() {
+  $backOverlay.classList.add('active');
+}
+
+function hideBackConfirm() {
+  $backOverlay.classList.remove('active');
+}
+
+$btnBack.addEventListener('click', showBackConfirm);
+
+$btnReset.addEventListener('click', function() {
+  if (!confirm('确定要将所有分数重置为 0 吗？')) return;
+  for (var i = 0; i < state.players.length; i++) {
+    state.players[i].score = 0;
+    updateScoreDisplay(i);
+  }
+  persistState();
+});
+
+document.getElementById('btn-back-cancel').addEventListener('click', hideBackConfirm);
+document.getElementById('btn-back-confirm').addEventListener('click', function() {
+  hideBackConfirm();
+  switchScreen('setup');
+});
+
+// Browser back button
+window.addEventListener('popstate', function(e) {
+  if ($scoringPage.classList.contains('active')) {
+    history.pushState({ screen: 'scoring' }, '', '');
+    showBackConfirm();
+  }
+});
+
+// Prevent accidental navigation
+window.addEventListener('beforeunload', function(e) {
+  if ($scoringPage.classList.contains('active')) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+/* ========== Screen Switching ========== */
+function switchScreen(screen) {
+  [$setupPage, $scoringPage].forEach(function(el) { el.classList.remove('active'); });
+  if (screen === 'setup') {
+    $setupPage.classList.add('active');
+    // Restore setup state from current players
+    if (state.players.length > 0) {
+      selectedCount = state.players.length;
+      // Update count button highlight
+      [].forEach.call($countSelector.querySelectorAll('.count-btn'), function(b) {
+        b.classList.toggle('selected', parseInt(b.dataset.count) === selectedCount);
+      });
+      renderNameInputs(selectedCount);
+      // Restore names into inputs
+      var inputs = $nameInputs.querySelectorAll('input');
+      for (var i = 0; i < inputs.length; i++) {
+        inputs[i].value = (state.players[i] && state.players[i].name !== ('玩家' + (i+1)))
+          ? state.players[i].name : '';
+      }
+    }
+    history.replaceState({ screen: 'setup' }, '', '');
+  } else {
+    $scoringPage.classList.add('active');
+    renderPlayerGrid();
+    setGridHeight();
+    history.pushState({ screen: 'scoring' }, '', '');
+  }
+}
+
+/* ========== Init ========== */
+function init() {
+  renderNameInputs(selectedCount);
+
+  // Try to restore from localStorage
+  if (loadState() && state.players.length >= 2 && state.players.length <= 6) {
+    // Ask user if they want to continue or start fresh
+    // For simplicity, start fresh on setup page; scores persist in localStorage
+    selectedCount = state.players.length;
+    [].forEach.call($countSelector.querySelectorAll('.count-btn'), function(b) {
+      b.classList.toggle('selected', parseInt(b.dataset.count) === selectedCount);
+    });
+    renderNameInputs(selectedCount);
+    // Restore names
+    var inputs = $nameInputs.querySelectorAll('input');
+    for (var i = 0; i < inputs.length; i++) {
+      if (state.players[i]) {
+        inputs[i].value = state.players[i].name !== ('玩家' + (i+1)) ? state.players[i].name : '';
+      }
+    }
+  }
+
+  // iOS Safari viewport fix
+  window.addEventListener('resize', setGridHeight);
+  window.addEventListener('orientationchange', function() {
+    setTimeout(setGridHeight, 200);
+  });
+}
+
+/* ========== Service Worker ========== */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function() {});
+  });
+}
+
+init();
+})();
+</script>
+</body>
+</html>
